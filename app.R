@@ -134,6 +134,9 @@ server <- function(input, output) {
     
   })
   
+  # Export data columns and omit the table's row-number column.
+  export_columns <- list(columns = ":not(:first-child)")
+
   # Render the statcheck results table
   output$table <- renderDataTable(
     extensions = "Buttons", 
@@ -144,8 +147,8 @@ server <- function(input, output) {
         list('copy', 'print', list(
           extend = 'collection',
           buttons = list(
-            list(extend = 'csv', filename = input$file$name),
-            list(extend = 'excel', filename = input$file$name),
+            list(extend = 'csv', filename = input$file$name, exportOptions = export_columns),
+            list(extend = 'excel', filename = input$file$name, exportOptions = export_columns),
             list(extend = 'pdf', filename = input$file$name)
           ),
           text = 'Download table'
