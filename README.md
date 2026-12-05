@@ -24,7 +24,7 @@ statcheck is a "spellchecker" for statistics. It checks whether your p-values ma
 
 The statcheck web app is a simple interface that calls on the statcheck R package in the background. To use the web app, all you need is a working internet connection. You don't need R, or even know how to work with R.
 
-Simply go to the website at [https://statcheck.io](http://statcheck.io) and upload a paper in .pdf, .html, or .docx format. Statcheck will search your document for statistics and returns a table with all detected statistics and whether they are internally consistent or not. 
+Simply go to the website at [https://statcheck.io](http://statcheck.io) and upload a paper as PDF, HTML, Word, or plain text. Statcheck will search your document for statistics and returns a table with each detected statistic and its consistency result.
 
 # Where can I find more information?
 
