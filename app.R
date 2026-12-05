@@ -11,6 +11,8 @@ library(readtext)
 library(DT)
 library(tools)
 
+supported_extensions <- c("pdf", "htm", "html", "doc", "docx", "txt")
+
 # Set options
 options(shiny.sanitize.errors = FALSE)
 options(shiny.maxRequestSize = 100 * 1024 ^ 2)
@@ -37,15 +39,14 @@ ui <- navbarPage(
                              tags$p(class = "fw-bold fs-4", "statcheck on the web")
                     ),
                     tags$p(
-                      "To check a PDF, DOCX or HTML file for errors in statistical 
-          reporting, upload it below. See the FAQ page for more information 
-          about what statcheck can and cannot do."
+                      "Upload a PDF, Word, HTML, or plain text file to check its statistical reporting.
+          See the FAQ page for more information about what statcheck can check."
                     ),
                     hr(),
                     fileInput(inputId = "files", 
-                              label = "Upload files (pdf, html, or docx):",
+                              label = "Upload files (PDF, HTML, Word, or plain text):",
                               multiple = TRUE,
-                              accept = c("pdf", "htm", "html", "doc", "docx")
+                              accept = paste0(".", supported_extensions)
                     ),
                     h5("Settings:", class = "settings"),
                     checkboxInput("one_tail",
@@ -125,10 +126,9 @@ server <- function(input, output) {
     values$error <- NULL
     
     # Validate file types
-    valid_extensions <- c("pdf", "htm", "html", "doc", "docx")
-    invalid_files <- !tools::file_ext(files$name) %in% valid_extensions
+    invalid_files <- !tolower(tools::file_ext(files$name)) %in% supported_extensions
     if (any(invalid_files)) {
-      values$error <- "Please select only PDF, HTML, or Word files."
+      values$error <- "Please select PDF, HTML, Word, or plain text files."
       return(NULL)
     }
     
@@ -169,8 +169,8 @@ server <- function(input, output) {
           
           file <- files[i, ]
           
-          # Check whether the user supplied a PDF, HTML, or MS Word file
-          file_extension <- tools::file_ext(file$name)
+          # Identify the uploaded file type.
+          file_extension <- tolower(tools::file_ext(file$name))
           
           # Different file types require different strategies to run statcheck
           out <- try(suppressMessages(
@@ -179,7 +179,7 @@ server <- function(input, output) {
             } else if (file_extension %in% c("htm", "html")) {
               statcheck::checkHTML(file$datapath, OneTailedTxt = input$one_tail)
             } else {
-              # no statcheck function for Word yet: extract text first
+              # Extract text from Word and plain text uploads.
               text <- readtext::readtext(file$datapath)$text
               statcheck::statcheck(text, OneTailedTxt = input$one_tail)
             }
