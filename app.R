@@ -15,6 +15,47 @@ library(tools)
 options(shiny.sanitize.errors = FALSE)
 options(shiny.maxRequestSize = 100 * 1024 ^ 2)
 
+# Check a file using the same readers as statcheck.
+check_upload <- function(file, one_tail) {
+  file_extension <- tools::file_ext(file$name)
+  suppressMessages(
+    if (file_extension == "pdf") {
+      statcheck::checkPDF(file$datapath, OneTailedTxt = one_tail)
+    } else if (file_extension %in% c("htm", "html")) {
+      statcheck::checkHTML(file$datapath, OneTailedTxt = one_tail)
+    } else {
+      # Extract Word documents before checking their text.
+      text <- readtext::readtext(file$datapath)$text
+      statcheck::statcheck(text, OneTailedTxt = one_tail)
+    }
+  )
+}
+
+one_tail_status <- function(results, unadjusted) {
+  detected <- results$one_tailed_in_txt %in% TRUE
+  status <- rep("", nrow(results))
+  if (!any(detected)) {
+    return(status)
+  }
+
+  # A second check is only needed for files with matching wording.
+  status[detected] <- "Wording found"
+  if (!is.data.frame(unadjusted) || !identical(results$raw, unadjusted$raw)) {
+    status[detected] <- "Could not compare"
+    return(status)
+  }
+
+  fields <- c("computed_p", "error", "decision_error")
+  differences <- Map(function(adjusted, original) {
+    different <- adjusted != original
+    missing <- is.na(different)
+    different[missing] <- xor(is.na(adjusted[missing]), is.na(original[missing]))
+    different
+  }, results[fields], unadjusted[fields])
+  status[detected & Reduce(`|`, differences)] <- "Adjusted"
+  status
+}
+
 # UI ----------------------------------------------------------------------
 
 ui <- navbarPage(
@@ -52,6 +93,12 @@ ui <- navbarPage(
                                   label = "Try to identify and correct for one-tailed tests",
                                   value = TRUE,
                                   width = "100%"
+                    ),
+                    tags$p(
+                      class = "small text-muted",
+                      "\"Wording found\" means the file contains wording such as \"one-tailed\".",
+                      "\"Adjusted\" means the check changed the computed p-value or consistency.",
+                      "Check the paper to confirm which tests were one-tailed."
                     ),
                     hr(),
                     
@@ -155,6 +202,7 @@ server <- function(input, output) {
     {
       req(input$files)
       files <- input$files # this creates a dataframe with file info
+      one_tail <- isTRUE(input$one_tail)
       
       # create empty list to store results of separate files
       statcheck_results <- list() 
@@ -169,27 +217,18 @@ server <- function(input, output) {
           
           file <- files[i, ]
           
-          # Check whether the user supplied a PDF, HTML, or MS Word file
-          file_extension <- tools::file_ext(file$name)
-          
-          # Different file types require different strategies to run statcheck
-          out <- try(suppressMessages(
-            if (file_extension == "pdf") {
-              statcheck::checkPDF(file$datapath, OneTailedTxt = input$one_tail)
-            } else if (file_extension %in% c("htm", "html")) {
-              statcheck::checkHTML(file$datapath, OneTailedTxt = input$one_tail)
-            } else {
-              # no statcheck function for Word yet: extract text first
-              text <- readtext::readtext(file$datapath)$text
-              statcheck::statcheck(text, OneTailedTxt = input$one_tail)
-            }
-          ), silent = TRUE)
-          
+          out <- try(check_upload(file, one_tail), silent = TRUE)
+
           if (inherits(out, "try-error")) {
             unreadable <- c(unreadable, file$name)
           } else if (is.null(out)) {
             no_results <- c(no_results, file$name)
           } else {
+            if (one_tail) {
+              out$one_tail_status <- one_tail_status(
+                out, try(check_upload(file, one_tail = FALSE), silent = TRUE)
+              )
+            }
             out$source <- file$name
             statcheck_results[[i]] <- out
           }
@@ -240,6 +279,7 @@ server <- function(input, output) {
           res$decision_error == TRUE, "Decision Inconsistency", "Inconsistency")
         )
         
+        tail_status <- res$one_tail_status
         res <- subset(res, select = c(source, raw, computed_p, error))
         
         # Format the computed p-value column
@@ -257,6 +297,9 @@ server <- function(input, output) {
         # this function as wel
         values$res <- res
         
+        if (any(nzchar(tail_status))) {
+          res[["One-tailed check"]] <- tail_status
+        }
         return(res)
       })
     }
